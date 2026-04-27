@@ -1,0 +1,58 @@
+import { NextResponse } from 'next/server'
+import { sql, initDB } from '@/lib/db'
+
+const CONSULTANTS_INITIAUX = [
+  { nom: 'Laurent LLE', code: 'LLE', statut: 'S/T',     client: 'NICKEL',        mission: 'Expert ServiceNow',        responsable: 'Wilfried BODET',         tjm: 435, cjm: 360, contrat: '60 jours', debut: '2025-12-01' },
+  { nom: 'Lionel LTO',  code: 'LTO', statut: 'INDEP',   client: 'DOXALLIA',      mission: 'Lead Technique',           responsable: 'Cédric BARLET',          tjm: 590, cjm: 500, contrat: '2 ans',    debut: '2026-01-19' },
+  { nom: 'Maxime JSE',  code: 'JSE', statut: 'INTERNE', client: 'CREATIVE/U TECH',mission: 'Développeur Full Stack',  responsable: 'Yvain',                  tjm: 455, cjm: 370, contrat: '2 ans',    debut: '2026-02-23' },
+  { nom: 'Yannis AYA',  code: 'AYA', statut: 'INTERNE', client: 'BNPP ITG',      mission: 'Développeur Golang',       responsable: 'Alex / Jean-François TUR',tjm: 550, cjm: 330, contrat: '3 ans',    debut: '2026-03-30' },
+  { nom: 'Chantal CLI', code: 'CLI', statut: 'INTERNE', client: 'BNPP PF',       mission: 'Chef de Projet',           responsable: 'Franck JARRIX',          tjm: 575, cjm: 394, contrat: '3 ans',    debut: '2026-04-07' },
+  { nom: 'Hady HDI',    code: 'HDI', statut: 'INDEP',   client: 'CNP ASS IARD',  mission: 'Parammétreur Cleva',       responsable: 'François CHAUVIN',       tjm: 679, cjm: 600, contrat: '3 ans',    debut: '2026-04-27' },
+  { nom: 'Jonathan JRI',code: 'JRI', statut: 'INTERNE', client: 'CREATIVE/U TECH',mission: 'Lead Développeur',        responsable: 'Yvain',                  tjm: 530, cjm: 451, contrat: '2 ans',    debut: '2026-04-27' },
+]
+
+const SAISIE_2025 = [
+  { code: 'LLE', mois: 0, jours: 23.5 }, { code: 'LLE', mois: 1, jours: 9 },   { code: 'LLE', mois: 2, jours: 14 },
+  { code: 'LLE', mois: 3, jours: 12 },   { code: 'LLE', mois: 4, jours: 1.5 },
+  { code: 'LTO', mois: 0, jours: 10 },   { code: 'LTO', mois: 1, jours: 20 },  { code: 'LTO', mois: 2, jours: 21 },
+  { code: 'LTO', mois: 3, jours: 19 },
+  { code: 'JSE', mois: 1, jours: 5 },    { code: 'JSE', mois: 2, jours: 17 },  { code: 'JSE', mois: 3, jours: 21 },
+  { code: 'AYA', mois: 3, jours: 19 },
+  { code: 'CLI', mois: 3, jours: 17.5 },
+  { code: 'HDI', mois: 3, jours: 4 },
+  { code: 'JRI', mois: 3, jours: 4 },
+]
+
+export async function POST() {
+  try {
+    await initDB()
+    const { rows: existing } = await sql`SELECT COUNT(*) as n FROM consultants`
+    if (parseInt(existing[0].n) > 0) {
+      return NextResponse.json({ message: 'Données déjà présentes', skipped: true })
+    }
+    for (const c of CONSULTANTS_INITIAUX) {
+      await sql`
+        INSERT INTO consultants (nom, code, statut, client, mission, responsable, tjm, cjm, contrat, debut, actif)
+        VALUES (${c.nom}, ${c.code}, ${c.statut}, ${c.client}, ${c.mission}, ${c.responsable},
+                ${c.tjm}, ${c.cjm}, ${c.contrat}, ${c.debut}, 1)
+      `
+    }
+    const { rows: inserted } = await sql`SELECT id, code FROM consultants`
+    const codeToId: Record<string, number> = {}
+    inserted.forEach(r => { codeToId[r.code] = r.id })
+
+    for (const s of SAISIE_2025) {
+      const cid = codeToId[s.code]
+      if (cid) {
+        await sql`
+          INSERT INTO saisie (consultant_id, annee, mois, jours)
+          VALUES (${cid}, 2025, ${s.mois}, ${s.jours})
+          ON CONFLICT DO NOTHING
+        `
+      }
+    }
+    return NextResponse.json({ message: 'Données initialisées', ok: true })
+  } catch (e) {
+    return NextResponse.json({ error: String(e) }, { status: 500 })
+  }
+}
